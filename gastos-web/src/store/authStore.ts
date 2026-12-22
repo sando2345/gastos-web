@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { usePeriodStore } from './periodStore'
 
 interface User {
   id: string
@@ -27,6 +28,7 @@ export const useAuthStore = create<AuthStore>((set) => ({
   },
 
   logout: () => {
+    usePeriodStore.getState().reset()
     localStorage.removeItem('token')
     localStorage.removeItem('user')
     set({ user: null, token: null, isAuthenticated: false })

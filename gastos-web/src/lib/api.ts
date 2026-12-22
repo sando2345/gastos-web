@@ -14,8 +14,10 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (res) => res,
   (error) => {
-    if (error.response?.status === 401) {
+    // Una contraseña incorrecta también responde 401: ahí no se recarga, para que se vea el mensaje.
+    if (error.response?.status === 401 && !error.config?.url?.startsWith('/api/auth/')) {
       localStorage.removeItem('token')
+      localStorage.removeItem('user')
       window.location.href = '/login'
     }
     return Promise.reject(error)
@@ -65,6 +67,13 @@ export interface DashboardStats {
   balance: number
   byCategory: { categoryId: string; name: string; color: string; total: number }[]
   monthlyTrend: { month: string; income: number; expenses: number }[]
+}
+
+export interface Budget {
+  id: string
+  categoryId: string
+  category?: Category
+  amount: number
 }
 
 export const EXTRA_CATEGORY_ID = '00000000-0000-0000-0000-000000000099'

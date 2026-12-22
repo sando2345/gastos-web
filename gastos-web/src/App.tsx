@@ -8,6 +8,7 @@ import Budgets from './pages/Budgets'
 import Categories from './pages/Categories'
 import Periods from './pages/Periods'
 import AppLayout from './components/layout/AppLayout'
+import More from './pages/More'
 import BudgetTemplates from './pages/BudgetTemplates'
 
 function PrivateRoute({ children }: { children: React.ReactNode }) {
@@ -32,6 +33,7 @@ export default function App() {
           <Route path="budgets" element={<Budgets />} />
           <Route path="budget-templates" element={<BudgetTemplates />} />
           <Route path="periods" element={<Periods />} />
+          <Route path="more" element={<More />} />
           <Route path="categories" element={<Categories />} />
         </Route>
         <Route path="*" element={<Navigate to="/dashboard" replace />} />

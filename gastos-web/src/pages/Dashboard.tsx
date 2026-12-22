@@ -1,210 +1,159 @@
-import { useEffect, useState } from 'react'
-import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend } from 'recharts'
-import { TrendingUp, TrendingDown, Wallet, AlertCircle, Target, Pin, Shuffle } from 'lucide-react'
-import { transactionsAPI, periodsAPI, DashboardStats, Period } from '../lib/api'
+import { Link } from 'react-router-dom'
+import { transactionsAPI, budgetsAPI, Budget, DashboardStats, EXTRA_CATEGORY_ID } from '../lib/api'
 import { usePeriodStore } from '../store/periodStore'
-
-const fmt = (n: number) =>
-  new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 }).format(n)
+import { useLoad } from '../lib/useLoad'
+import { dayOf, daysBetween, fmt, fmtFull, fmtShort, periodForDate, today } from '../lib/format'
+import NeedsPeriod from '../components/NeedsPeriod'
+import { Bar, Loading, LoadError, Page, Swatch } from '../components/ui'
 
 export default function Dashboard() {
-  const { selectedPeriodId, setSelectedPeriodId } = usePeriodStore()
-  const [stats, setStats] = useState<DashboardStats | null>(null)
-  const [periods, setPeriods] = useState<Period[]>([])
-  const [loading, setLoading] = useState(true)
+  return <Page title="Resumen"><NeedsPeriod>{(id) => <Summary periodId={id} />}</NeedsPeriod></Page>
+}
 
-  useEffect(() => {
-    periodsAPI.list().then((res) => {
-      setPeriods(res.data.data)
-      if (!selectedPeriodId && res.data.data.length > 0) {
-        setSelectedPeriodId(res.data.data[0].id)
-      }
-    })
-  }, [])
+function Summary({ periodId }: { periodId: string }) {
+  const { periods, version } = usePeriodStore()
+  const { data, error, loading, reload } = useLoad(async () => {
+    // Primero los presupuestos: al pedirlos, la API crea los del período a partir de los presupuestos base.
+    const budgets: Budget[] = (await budgetsAPI.list(periodId)).data.data
+    const stats: DashboardStats = (await transactionsAPI.dashboard(periodId)).data.data
+    return { periodId, budgets, stats }
+  }, [periodId, version])
 
-  useEffect(() => {
-    if (!selectedPeriodId) { setLoading(false); return }
-    setLoading(true)
-    transactionsAPI.dashboard(selectedPeriodId)
-      .then((res) => setStats(res.data.data))
-      .catch(console.error)
-      .finally(() => setLoading(false))
-  }, [selectedPeriodId])
+  if (error) return <LoadError text={error} retry={reload} />
+  if (!data || (loading && data.periodId !== periodId)) return <Loading />
 
-  if (!selectedPeriodId) {
-    return (
-      <div className="p-8">
-        <h1 className="text-2xl font-bold text-gray-900 mb-4">Dashboard</h1>
-        <div className="card text-center py-16 text-gray-400">
-          <p className="text-4xl mb-3">📅</p>
-          <p className="font-medium">Crea tu primer período</p>
-          <p className="text-sm mt-1">Ve a "Períodos" para empezar a registrar tus finanzas</p>
-        </div>
-      </div>
-    )
-  }
+  const { budgets, stats } = data
+  const period = periods.find((p) => p.id === periodId)!
+  const now = today()
+  const start = dayOf(period.startDate)
+  const end = dayOf(period.endDate)
+  const isCurrent = start <= now && now <= end
+  const totalDays = daysBetween(start, end) + 1
+  const daysLeft = daysBetween(now, end) + 1
+  const dayPct = ((daysBetween(start, now) + 0.5) / totalDays) * 100
 
-  if (loading) return (
-    <div className="flex items-center justify-center h-full">
-      <div className="animate-spin w-8 h-8 border-4 border-indigo-500 border-t-transparent rounded-full" />
-    </div>
-  )
+  const budget = budgets.reduce((s, b) => s + Number(b.amount), 0)
+  const spent = stats.totalExpenses
+  const left = budget - spent
+  const pct = budget > 0 ? (spent / budget) * 100 : 0
 
-  const totalBudget = stats?.totalBudget ?? 0
-  const totalExpenses = stats?.totalExpenses ?? 0
-  const budgetPct = totalBudget > 0 ? Math.min((totalExpenses / totalBudget) * 100, 100) : 0
-  const overBudget = totalExpenses > totalBudget && totalBudget > 0
+  const rows = [
+    ...budgets.map((b) => ({
+      id: b.categoryId, name: b.category?.name ?? 'Sin nombre', color: b.category?.color, budget: Number(b.amount),
+      spent: stats.byCategory.find((c) => c.categoryId === b.categoryId)?.total ?? 0,
+    })),
+    ...stats.byCategory.filter((c) => !budgets.some((b) => b.categoryId === c.categoryId))
+      .map((c) => ({ id: c.categoryId, name: c.name, color: c.color, budget: 0, spent: c.total })),
+  ].sort((a, b) => b.spent - a.spent || b.budget - a.budget)
 
   return (
-    <div className="p-8">
-      <div className="flex items-center justify-between mb-8">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Dashboard</h1>
-          <p className="text-gray-500 mt-1">Resumen de tus finanzas</p>
+    <div className="space-y-5">
+      {!periodForDate(periods, now) && (
+        <div className="panel p-4 flex flex-wrap items-center justify-between gap-3">
+          <p>Ningún período incluye el día de hoy. El más reciente termina el {fmtFull(periods[0].endDate)}.</p>
+          <Link to="/periods?nuevo=1" className="btn-primary">Crear período</Link>
         </div>
-        <select className="input w-auto" value={selectedPeriodId}
-          onChange={(e) => setSelectedPeriodId(e.target.value)}>
-          {periods.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-        </select>
-      </div>
+      )}
 
-      {/* Resumen de presupuesto */}
-      <div className="card mb-6">
-        <div className="flex items-center justify-between mb-4">
-          <h3 className="font-semibold text-gray-900">Resumen del presupuesto</h3>
-          <span className={`text-sm font-medium ${overBudget ? 'text-red-600' : 'text-gray-500'}`}>
-            {fmt(totalExpenses)} de {fmt(totalBudget)} ({budgetPct.toFixed(0)}%)
-          </span>
-        </div>
-        <div className="h-3 bg-gray-100 rounded-full overflow-hidden mb-2">
-          <div className="h-full rounded-full transition-all duration-500"
-            style={{ width: `${budgetPct}%`, backgroundColor: overBudget ? '#ef4444' : budgetPct > 80 ? '#f59e0b' : '#10b981' }} />
-        </div>
-        <p className="text-xs text-gray-400">
-          {overBudget
-            ? `Te has excedido en ${fmt(totalExpenses - totalBudget)}`
-            : `Disponible: ${fmt(Math.max(totalBudget - totalExpenses, 0))}`}
-        </p>
-      </div>
-
-      {/* Tarjetas de totales */}
-      <div className="grid grid-cols-4 gap-4 mb-8">
-        <div className="card">
-          <div className="flex items-center gap-3 mb-3">
-            <div className="w-10 h-10 bg-indigo-100 rounded-xl flex items-center justify-center">
-              <Target size={20} className="text-indigo-600" />
+      <section className="panel p-5 md:p-7" aria-label="Avance del período">
+        {budget > 0 ? (
+          <>
+            <p className="text-ink-soft">{left >= 0 ? 'Te queda' : 'Te pasaste en'}</p>
+            <p className={`num text-4xl md:text-5xl font-bold tracking-tight ${left < 0 ? 'text-over' : ''}`}>{fmt(Math.abs(left))}</p>
+            <div className="relative mt-9 mb-3">
+              <div className="h-5 rounded bg-petrol-wash overflow-hidden">
+                <div className={`h-full rounded-r ${left < 0 ? 'bg-over' : 'bg-petrol'}`} style={{ width: `${Math.min(pct, 100)}%` }} />
+              </div>
+              {isCurrent && (
+                <div className="absolute -top-1.5 h-8 w-1 -ml-0.5 rounded bg-sun ring-2 ring-white" style={{ left: `${dayPct}%` }}>
+                  <span className={`absolute bottom-full mb-0.5 text-sm font-medium text-ink ${dayPct > 85 ? 'right-0' : dayPct < 15 ? 'left-0' : 'left-1/2 -translate-x-1/2'}`}>Hoy</span>
+                </div>
+              )}
             </div>
-            <span className="text-sm text-gray-500 font-medium">Presupuesto total</span>
-          </div>
-          <p className="text-2xl font-bold text-gray-900">{fmt(totalBudget)}</p>
-        </div>
+            <div className="flex justify-between text-sm text-ink-soft num"><span>{fmtShort(start)}</span><span>{fmtShort(end)}</span></div>
+            <p className="mt-3">
+              Gastaste <strong className="num">{fmt(spent)}</strong> de <span className="num">{fmt(budget)}</span> ({Math.round(pct)}%).
+              {isCurrent && left > 0 && <> Quedan {daysLeft} {daysLeft === 1 ? 'día' : 'días'}: unos <strong className="num">{fmt(left / daysLeft)}</strong> por día.</>}
+            </p>
+          </>
+        ) : (
+          <>
+            <p className="text-ink-soft">Gastado en el período</p>
+            <p className="num text-4xl font-bold tracking-tight">{fmt(spent)}</p>
+            <p className="mt-3">Define presupuestos para ver cuánto te queda. <Link to="/budgets" className="text-petrol font-semibold underline">Crear presupuesto</Link></p>
+          </>
+        )}
+      </section>
 
-        <div className="card">
-          <div className="flex items-center gap-3 mb-3">
-            <div className="w-10 h-10 bg-red-100 rounded-xl flex items-center justify-center">
-              <TrendingDown size={20} className="text-red-600" />
-            </div>
-            <span className="text-sm text-gray-500 font-medium">Gastado total</span>
-          </div>
-          <p className="text-2xl font-bold text-gray-900">{fmt(totalExpenses)}</p>
-        </div>
-
-        <div className="card">
-          <div className="flex items-center gap-3 mb-3">
-            <div className="w-10 h-10 bg-blue-100 rounded-xl flex items-center justify-center">
-              <Pin size={20} className="text-blue-600" />
-            </div>
-            <span className="text-sm text-gray-500 font-medium">Gastos fijos</span>
-          </div>
-          <p className="text-2xl font-bold text-gray-900">{fmt(stats?.totalFixed ?? 0)}</p>
-        </div>
-
-        <div className="card">
-          <div className="flex items-center gap-3 mb-3">
-            <div className="w-10 h-10 bg-purple-100 rounded-xl flex items-center justify-center">
-              <Shuffle size={20} className="text-purple-600" />
-            </div>
-            <span className="text-sm text-gray-500 font-medium">Gastos variables</span>
-          </div>
-          <p className="text-2xl font-bold text-gray-900">{fmt(stats?.totalVariable ?? 0)}</p>
-        </div>
-      </div>
-
-      {/* Segunda fila: ingresos, extras, saldo */}
-      <div className="grid grid-cols-3 gap-4 mb-8">
-        <div className="card">
-          <div className="flex items-center gap-3 mb-3">
-            <div className="w-10 h-10 bg-green-100 rounded-xl flex items-center justify-center">
-              <TrendingUp size={20} className="text-green-600" />
-            </div>
-            <span className="text-sm text-gray-500 font-medium">Ingresos</span>
-          </div>
-          <p className="text-2xl font-bold text-gray-900">{fmt(stats?.totalIncome ?? 0)}</p>
-        </div>
-
-        <div className="card">
-          <div className="flex items-center gap-3 mb-3">
-            <div className="w-10 h-10 bg-orange-100 rounded-xl flex items-center justify-center">
-              <AlertCircle size={20} className="text-orange-600" />
-            </div>
-            <span className="text-sm text-gray-500 font-medium">Gastos extras</span>
-          </div>
-          <p className="text-2xl font-bold text-orange-600">{fmt(stats?.totalExtras ?? 0)}</p>
-        </div>
-
-        <div className="card">
-          <div className="flex items-center gap-3 mb-3">
-            <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${
-              (stats?.balance ?? 0) >= 0 ? 'bg-indigo-100' : 'bg-orange-100'
-            }`}>
-              <Wallet size={20} className={(stats?.balance ?? 0) >= 0 ? 'text-indigo-600' : 'text-orange-600'} />
-            </div>
-            <span className="text-sm text-gray-500 font-medium">Saldo</span>
-          </div>
-          <p className={`text-2xl font-bold ${(stats?.balance ?? 0) >= 0 ? 'text-gray-900' : 'text-red-600'}`}>
-            {fmt(stats?.balance ?? 0)}
-          </p>
-        </div>
-      </div>
-
-      {/* Gráficos */}
-      <div className="grid grid-cols-2 gap-6">
-        <div className="card">
-          <h3 className="font-semibold text-gray-900 mb-4">Gastos por categoría</h3>
-          {(stats?.byCategory?.length ?? 0) === 0 ? (
-            <div className="flex items-center justify-center h-48 text-gray-400 text-sm">Sin gastos este período</div>
-          ) : (
-            <ResponsiveContainer width="100%" height={240}>
-              <PieChart>
-                <Pie data={stats!.byCategory} dataKey="total" nameKey="name"
-                  cx="50%" cy="50%" outerRadius={80} label={({ name, percent }) =>
-                    `${name} ${(percent * 100).toFixed(0)}%`}>
-                  {stats!.byCategory.map((entry, i) => <Cell key={i} fill={entry.color} />)}
-                </Pie>
-                <Tooltip formatter={(v: number) => fmt(v)} />
-              </PieChart>
-            </ResponsiveContainer>
+      <div className="grid gap-5 lg:grid-cols-[3fr_2fr] items-start">
+        <section className="panel p-5">
+          <h2 className="text-lg font-semibold mb-2">Por categoría</h2>
+          {rows.length === 0 ? <p className="text-ink-soft py-4">Todavía no hay gastos en este período.</p> : (
+            <ul className="divide-y divide-line">
+              {rows.map((r) => {
+                const over = r.budget > 0 && r.spent > r.budget
+                return (
+                  <li key={r.id} className="py-3">
+                    <div className="flex items-baseline gap-2">
+                      <span className="self-center"><Swatch color={r.color} /></span>
+                      <span className="font-medium flex-1 min-w-0">{r.name}</span>
+                      <span className="num font-semibold">{fmt(r.spent)}</span>
+                    </div>
+                    {r.budget > 0 && <div className="mt-2"><Bar pct={(r.spent / r.budget) * 100} over={over} /></div>}
+                    <p className={`text-sm mt-1 num ${over ? 'text-over font-medium' : 'text-ink-soft'}`}>
+                      {r.budget === 0 ? (r.id === EXTRA_CATEGORY_ID ? 'Fuera del presupuesto' : 'Sin presupuesto')
+                        : over ? `Excedido por ${fmt(r.spent - r.budget)} (límite ${fmt(r.budget)})`
+                        : `Quedan ${fmt(r.budget - r.spent)} de ${fmt(r.budget)}`}
+                    </p>
+                  </li>
+                )
+              })}
+            </ul>
           )}
-        </div>
+        </section>
 
-        <div className="card">
-          <h3 className="font-semibold text-gray-900 mb-4">Tendencia por período</h3>
-          {(stats?.monthlyTrend?.length ?? 0) === 0 ? (
-            <div className="flex items-center justify-center h-48 text-gray-400 text-sm">Sin datos históricos</div>
-          ) : (
-            <ResponsiveContainer width="100%" height={240}>
-              <BarChart data={stats!.monthlyTrend}>
-                <XAxis dataKey="month" tick={{ fontSize: 11 }} />
-                <YAxis tick={{ fontSize: 12 }} tickFormatter={(v) => `$${(v/1000).toFixed(0)}k`} />
-                <Tooltip formatter={(v: number) => fmt(v)} />
-                <Legend />
-                <Bar dataKey="income" name="Ingresos" fill="#10b981" radius={[4,4,0,0]} />
-                <Bar dataKey="expenses" name="Gastos" fill="#f43f5e" radius={[4,4,0,0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          )}
+        <div className="space-y-5">
+          <section className="panel p-5">
+            <h2 className="text-lg font-semibold mb-2">Totales</h2>
+            <dl className="divide-y divide-line">
+              {([['Ingresos', stats.totalIncome], ['Gastos fijos', stats.totalFixed], ['Gastos variables', stats.totalVariable],
+                ['Gastos extras', stats.totalExtras], ['Saldo (ingresos menos gastos)', stats.balance]] as const).map(([k, v]) => (
+                <div key={k} className="flex justify-between gap-3 py-2.5">
+                  <dt className="text-ink-soft">{k}</dt>
+                  <dd className={`num font-semibold ${v < 0 ? 'text-over' : ''}`}>{fmt(v)}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+          <Trend data={stats.monthlyTrend} />
         </div>
       </div>
     </div>
+  )
+}
+
+function Trend({ data }: { data: DashboardStats['monthlyTrend'] }) {
+  const max = Math.max(1, ...data.flatMap((d) => [d.income, d.expenses]))
+  return (
+    <section className="panel p-5">
+      <h2 className="text-lg font-semibold">Últimos períodos</h2>
+      <div className="flex gap-4 text-sm text-ink-soft mt-1 mb-3">
+        <span className="flex items-center gap-1.5"><i className="w-3 h-3 rounded-sm bg-petrol" />Gastos</span>
+        <span className="flex items-center gap-1.5"><i className="w-3 h-3 rounded-sm bg-[#c2782a]" />Ingresos</span>
+      </div>
+      <ul className="space-y-3">
+        {[...data].reverse().map((d, i) => (
+          <li key={i}>
+            <p className="font-medium text-sm mb-1">{d.month}</p>
+            {([['Gastos', d.expenses, 'bg-petrol'], ['Ingresos', d.income, 'bg-[#c2782a]']] as const).map(([name, v, color]) => (
+              <div key={name} className="flex items-center gap-2 mb-0.5">
+                <div className="flex-1"><div className={`h-2.5 rounded-r ${color}`} style={{ width: `${(v / max) * 100}%` }} /></div>
+                <span className="num text-sm w-24 text-right"><span className="sr-only">{name} </span>{fmt(v)}</span>
+              </div>
+            ))}
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
