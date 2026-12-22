@@ -108,7 +108,9 @@ function Summary({ periodId }: { periodId: string }) {
                   <li key={r.id} className="py-3">
                     <div className="flex items-baseline gap-2">
                       <span className="self-center"><Swatch color={r.color} /></span>
-                      <span className="font-medium flex-1 min-w-0">{r.name}</span>
+                      <span className="font-medium flex-1 min-w-0">
+                        {r.spent > 0 ? <Link to={`/transactions?categoria=${r.id}`} className="underline decoration-line underline-offset-4">{r.name}</Link> : r.name}
+                      </span>
                       <span className="num font-semibold">{fmt(r.spent)}</span>
                     </div>
                     {r.budget > 0 && <div className="mt-2"><Bar pct={(r.spent / r.budget) * 100} over={over} /></div>}

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { Copy, Pin, Plane } from 'lucide-react'
 import { transactionsAPI, Transaction } from '../lib/api'
 import { usePeriodStore } from '../store/periodStore'
@@ -19,6 +20,8 @@ function List({ periodId }: { periodId: string }) {
   const { periods, version, bump } = usePeriodStore()
   const { openForm, notify } = useUiStore()
   const [filter, setFilter] = useState<(typeof FILTERS)[number][0]>('all')
+  // La categoría va en la dirección, para poder abrir la lista ya filtrada desde el Resumen.
+  const [params, setParams] = useSearchParams()
   const [copying, setCopying] = useState(false)
   const { data, error, loading, reload } = useLoad(async () => {
     const res = await transactionsAPI.list({ periodId, limit: 1000 })
@@ -28,7 +31,12 @@ function List({ periodId }: { periodId: string }) {
   if (error) return <LoadError text={error} retry={reload} />
   if (!data || (loading && data.periodId !== periodId)) return <Loading />
 
-  const items = data.items.filter((t) => filter === 'all' || t.type === filter)
+  const byType = data.items.filter((t) => filter === 'all' || t.type === filter)
+  const categories = [...new Map(byType.map((t) => [t.categoryId, t.category?.name ?? 'Sin nombre']))].sort((a, b) => a[1].localeCompare(b[1], 'es'))
+  const wanted = params.get('categoria')
+  const categoryId = categories.some(([id]) => id === wanted) ? wanted! : ''
+  const items = byType.filter((t) => !categoryId || t.categoryId === categoryId)
+  const total = items.reduce((s, t) => s + (t.type === 'income' ? 1 : -1) * Number(t.amount), 0)
   const days = new Map<string, Transaction[]>()
   items.forEach((t) => { const d = dayOf(t.date); days.set(d, [...(days.get(d) ?? []), t]) })
 
@@ -64,6 +72,22 @@ function List({ periodId }: { periodId: string }) {
           </button>
         )}
       </div>
+
+      {categories.length > 0 && (
+        <div className="mb-5 sm:max-w-sm">
+          <label className="label" htmlFor="m-cat">Categoría</label>
+          <select id="m-cat" className="input" value={categoryId}
+            onChange={(e) => setParams(e.target.value ? { categoria: e.target.value } : {}, { replace: true })}>
+            <option value="">Todas las categorías</option>
+            {categories.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+          </select>
+          {categoryId && (
+            <p className="mt-2 text-ink-soft">
+              {items.length} {items.length === 1 ? 'movimiento' : 'movimientos'}, total <strong className="num text-ink">{fmt(Math.abs(total))}</strong>
+            </p>
+          )}
+        </div>
+      )}
 
       {items.length === 0 ? (
         <Notice title="No hay movimientos aquí" text="Registra el primero con el botón de agregar."
