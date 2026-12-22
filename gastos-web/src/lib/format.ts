@@ -1,8 +1,11 @@
 import type { Period } from './api'
 
 // La API puede devolver los montos como texto: siempre se convierten a número.
-export const fmt = (n: number | string) =>
-  new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 }).format(Number(n) || 0)
+const clp = new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 })
+export const fmt = (n: number | string) => {
+  const v = Math.round(Number(n) || 0)
+  return v < 0 ? `-${clp.format(-v)}` : clp.format(v)
+}
 
 export const onlyDigits = (s: string) => s.replace(/\D/g, '').replace(/^0+/, '').slice(0, 10)
 export const withThousands = (digits: string) => (digits ? Number(digits).toLocaleString('es-CL') : '')

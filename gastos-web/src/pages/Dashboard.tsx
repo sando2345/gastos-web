@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { transactionsAPI, budgetsAPI, Budget, DashboardStats, EXTRA_CATEGORY_ID } from '../lib/api'
 import { usePeriodStore } from '../store/periodStore'
+import { useUiStore } from '../store/uiStore'
 import { useLoad } from '../lib/useLoad'
 import { dayOf, daysBetween, fmt, fmtFull, fmtShort, periodForDate, today } from '../lib/format'
 import NeedsPeriod from '../components/NeedsPeriod'
@@ -12,6 +13,7 @@ export default function Dashboard() {
 
 function Summary({ periodId }: { periodId: string }) {
   const { periods, version } = usePeriodStore()
+  const openForm = useUiStore((s) => s.openForm)
   const { data, error, loading, reload } = useLoad(async () => {
     // Primero los presupuestos: al pedirlos, la API crea los del período a partir de los presupuestos base.
     const budgets: Budget[] = (await budgetsAPI.list(periodId)).data.data
@@ -29,13 +31,12 @@ function Summary({ periodId }: { periodId: string }) {
   const end = dayOf(period.endDate)
   const isCurrent = start <= now && now <= end
   const totalDays = daysBetween(start, end) + 1
-  const daysLeft = daysBetween(now, end) + 1
   const dayPct = ((daysBetween(start, now) + 0.5) / totalDays) * 100
 
   const budget = budgets.reduce((s, b) => s + Number(b.amount), 0)
   const spent = stats.totalExpenses
-  const left = budget - spent
-  const pct = budget > 0 ? (spent / budget) * 100 : 0
+  const income = stats.totalIncome
+  const balance = income - spent
 
   const rows = [
     ...budgets.map((b) => ({
@@ -55,15 +56,20 @@ function Summary({ periodId }: { periodId: string }) {
         </div>
       )}
 
-      <section className="panel p-5 md:p-7" aria-label="Avance del período">
-        {budget > 0 ? (
+      <section className="panel p-5 md:p-7" aria-label="Ingresos menos gastos">
+        <p className="text-ink-soft">{balance < 0 && income > 0 ? 'Gastaste más de lo que ingresó' : 'Te queda'}</p>
+        <p className={`num text-4xl md:text-5xl font-bold tracking-tight ${balance < 0 ? 'text-over' : ''}`}>{fmt(balance)}</p>
+
+        <dl className="grid grid-cols-2 gap-3 mt-4 max-w-md">
+          <div><dt className="text-sm text-ink-soft">Ingresos</dt><dd className="num text-lg font-semibold">{fmt(income)}</dd></div>
+          <div><dt className="text-sm text-ink-soft">Gastos</dt><dd className="num text-lg font-semibold">{fmt(spent)}</dd></div>
+        </dl>
+
+        {income > 0 ? (
           <>
-            <p className="text-ink-soft">Has gastado</p>
-            <p className={`num text-4xl md:text-5xl font-bold tracking-tight ${left < 0 ? 'text-over' : ''}`}>{fmt(spent)}</p>
-            <p className="mt-1">de un límite de <span className="num">{fmt(budget)}</span> que definiste en <Link to="/budgets" className="text-petrol font-medium underline">tus presupuestos</Link></p>
             <div className="relative mt-9 mb-3">
               <div className="h-5 rounded bg-petrol-wash overflow-hidden">
-                <div className={`h-full rounded-r ${left < 0 ? 'bg-over' : 'bg-petrol'}`} style={{ width: `${Math.min(pct, 100)}%` }} />
+                <div className={`h-full rounded-r ${balance < 0 ? 'bg-over' : 'bg-petrol'}`} style={{ width: `${Math.min((spent / income) * 100, 100)}%` }} />
               </div>
               {isCurrent && (
                 <div className="absolute -top-1.5 h-8 w-1 -ml-0.5 rounded bg-sun ring-2 ring-white" style={{ left: `${dayPct}%` }}>
@@ -72,19 +78,21 @@ function Summary({ periodId }: { periodId: string }) {
               )}
             </div>
             <div className="flex justify-between text-sm text-ink-soft num"><span>{fmtShort(start)}</span><span>{fmtShort(end)}</span></div>
-            <p className="mt-3">
-              {spent === 0 ? 'Todavía no registras gastos en este período.'
-                : left < 0 ? <>Te pasaste de tu límite por <strong className="num">{fmt(-left)}</strong>.</>
-                : <>Usaste el {Math.round(pct)}% de tu límite.</>}
-              {isCurrent && spent > 0 && left > 0 && <> Para no pasarte en {daysLeft === 1 ? 'el día que queda' : `los ${daysLeft} días que quedan`}, gasta hasta <strong className="num">{fmt(left / daysLeft)}</strong>{daysLeft > 1 && ' por día'}.</>}
-            </p>
+            <p className="mt-3">Has gastado el {Math.round((spent / income) * 100)}% de tus ingresos.</p>
           </>
         ) : (
-          <>
-            <p className="text-ink-soft">Gastado en el período</p>
-            <p className="num text-4xl font-bold tracking-tight">{fmt(spent)}</p>
-            <p className="mt-3">Define presupuestos para comparar tus gastos con un límite. <Link to="/budgets" className="text-petrol font-semibold underline">Crear presupuesto</Link></p>
-          </>
+          <div className="mt-4 bg-petrol-wash rounded-lg p-4">
+            <p>Todavía no registras ingresos en este período. Agrega tu sueldo para ver cuánto te queda.</p>
+            <button className="btn-primary mt-3" onClick={() => openForm(undefined, 'income')}>Agregar ingreso</button>
+          </div>
+        )}
+
+        {budget > 0 && (
+          <p className={`mt-3 ${spent > budget ? 'text-over font-medium' : 'text-ink-soft'}`}>
+            {spent > budget ? <>Superaste por <span className="num">{fmt(spent - budget)}</span> el límite de </> : 'Límite de '}
+            <Link to="/budgets" className="underline">tus presupuestos</Link>{spent > budget ? '' : ': '}
+            {spent <= budget && <><span className="num">{fmt(budget)}</span> ({Math.round((spent / budget) * 100)}% usado)</>}.
+          </p>
         )}
       </section>
 
@@ -117,13 +125,13 @@ function Summary({ periodId }: { periodId: string }) {
 
         <div className="space-y-5">
           <section className="panel p-5">
-            <h2 className="text-lg font-semibold mb-2">Totales</h2>
+            <h2 className="text-lg font-semibold mb-2">Tipos de gasto</h2>
             <dl className="divide-y divide-line">
-              {([['Ingresos', stats.totalIncome], ['Gastos fijos', stats.totalFixed], ['Gastos variables', stats.totalVariable],
-                ['Gastos extras', stats.totalExtras], ['Saldo (ingresos menos gastos)', stats.balance]] as const).map(([k, v]) => (
+              {([['Gastos fijos', stats.totalFixed], ['Gastos variables', stats.totalVariable],
+                ['Gastos extras', stats.totalExtras]] as const).map(([k, v]) => (
                 <div key={k} className="flex justify-between gap-3 py-2.5">
                   <dt className="text-ink-soft">{k}</dt>
-                  <dd className={`num font-semibold ${v < 0 ? 'text-over' : ''}`}>{fmt(v)}</dd>
+                  <dd className="num font-semibold">{fmt(v)}</dd>
                 </div>
               ))}
             </dl>

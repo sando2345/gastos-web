@@ -4,7 +4,8 @@ import type { Transaction } from '../lib/api'
 interface UiStore {
   formOpen: boolean
   editing: Transaction | null
-  openForm: (t?: Transaction) => void
+  newType: 'income' | 'expense'
+  openForm: (t?: Transaction, newType?: 'income' | 'expense') => void
   closeForm: () => void
   toast: { text: string; error: boolean; id: number } | null
   notify: (text: string, error?: boolean) => void
@@ -13,7 +14,8 @@ interface UiStore {
 export const useUiStore = create<UiStore>((set, get) => ({
   formOpen: false,
   editing: null,
-  openForm: (t) => set({ formOpen: true, editing: t ?? null }),
+  newType: 'expense',
+  openForm: (t, newType = 'expense') => set({ formOpen: true, editing: t ?? null, newType }),
   closeForm: () => set({ formOpen: false, editing: null }),
   toast: null,
   notify: (text, error = false) => {

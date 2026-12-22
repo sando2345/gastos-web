@@ -18,7 +18,7 @@ const LAST_METHOD = 'lastPaymentMethod'
 
 export default function TransactionForm({ editing }: { editing: Transaction | null }) {
   const { periods, selectedPeriodId, bump } = usePeriodStore()
-  const { closeForm, notify } = useUiStore()
+  const { closeForm, notify, newType } = useUiStore()
   const [categories, setCategories] = useState<Category[]>([])
   const [budgeted, setBudgeted] = useState<string[] | null>(null)
   const [busy, setBusy] = useState(false)
@@ -26,7 +26,7 @@ export default function TransactionForm({ editing }: { editing: Transaction | nu
 
   const firstDate = editing ? dayOf(editing.date) : today()
   const [form, setForm] = useState({
-    type: editing?.type ?? ('expense' as 'income' | 'expense'),
+    type: editing?.type ?? newType,
     categoryId: editing?.categoryId ?? '',
     amount: editing ? toDigits(editing.amount) : '',
     description: editing?.description ?? '',
@@ -128,6 +128,9 @@ export default function TransactionForm({ editing }: { editing: Transaction | nu
                 </button>
               ))}
             </div>
+          )}
+          {form.type === 'income' && categories.length > 0 && available.length === 0 && (
+            <p className="text-sm text-ink-soft">No tienes categorías de ingreso. Crea una, por ejemplo Sueldo, en Categorías.</p>
           )}
           {form.type === 'expense' && budgeted?.length === 0 && (
             <p className="text-sm text-ink-soft mt-2">Este período no tiene presupuestos. Crea uno para ver sus categorías aquí.</p>
