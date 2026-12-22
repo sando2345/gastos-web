@@ -28,6 +28,10 @@ export const daysBetween = (a: string, b: string) => Math.round((parse(b).getTim
 
 export const fmtShort = (day: string) => parse(day).toLocaleDateString('es-CL', { day: 'numeric', month: 'short' })
 export const fmtFull = (day: string) => parse(day).toLocaleDateString('es-CL', { day: 'numeric', month: 'short', year: 'numeric' })
+export const fmtMonth = (day: string) => {
+  const s = parse(day).toLocaleDateString('es-CL', { month: 'long', year: 'numeric' })
+  return s[0].toUpperCase() + s.slice(1)
+}
 export const fmtDayHeading = (day: string) => {
   if (dayOf(day) === today()) return 'Hoy'
   if (dayOf(day) === addDays(today(), -1)) return 'Ayer'

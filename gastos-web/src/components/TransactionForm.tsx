@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import { transactionsAPI, categoriesAPI, budgetsAPI, Category, Budget, Transaction, EXTRA_CATEGORY_ID } from '../lib/api'
 import { usePeriodStore } from '../store/periodStore'
-import { useUiStore } from '../store/uiStore'
+import { useUiStore, FormKind } from '../store/uiStore'
 import { dayOf, errorText, periodForDate, toDigits, today } from '../lib/format'
 import { MoneyInput, Sheet, Swatch, TypeToggle } from './ui'
 
@@ -14,6 +14,8 @@ export const PAYMENT_METHODS = [
   { value: 'digital_wallet', label: 'Billetera digital' },
 ]
 
+const FLIGHT_CATEGORY = 'Pasajes de avión'
+const isFlightCategory = (c: Category) => c.type === 'expense' && /pasaje|vuelo|avi[oó]n/i.test(c.name)
 const LAST_METHOD = 'lastPaymentMethod'
 
 export default function TransactionForm({ editing }: { editing: Transaction | null }) {
@@ -26,7 +28,7 @@ export default function TransactionForm({ editing }: { editing: Transaction | nu
 
   const firstDate = editing ? dayOf(editing.date) : today()
   const [form, setForm] = useState({
-    type: editing?.type ?? newType,
+    kind: (editing ? (editing.flightDate ? 'flight' : editing.type) : newType) as FormKind,
     categoryId: editing?.categoryId ?? '',
     amount: editing ? toDigits(editing.amount) : '',
     description: editing?.description ?? '',
@@ -35,7 +37,13 @@ export default function TransactionForm({ editing }: { editing: Transaction | nu
     paymentMethod: editing?.paymentMethod ?? localStorage.getItem(LAST_METHOD) ?? 'credit_card',
     notes: editing?.notes ?? '',
     isFixed: editing?.isFixed ?? false,
+    flightOrigin: editing?.flightOrigin ?? '',
+    flightDestination: editing?.flightDestination ?? '',
+    flightDate: editing?.flightDate ? dayOf(editing.flightDate) : '',
+    flightReturnDate: editing?.flightReturnDate ? dayOf(editing.flightReturnDate) : '',
   })
+  const isFlight = form.kind === 'flight'
+  const type = form.kind === 'income' ? 'income' : 'expense'
   const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }))
 
   useEffect(() => {
@@ -54,31 +62,49 @@ export default function TransactionForm({ editing }: { editing: Transaction | nu
   }, [form.periodId])
 
   const available = categories.filter((c) =>
-    c.type === form.type && (
-      form.type === 'income' || c.id === EXTRA_CATEGORY_ID ||
+    c.type === type && (
+      type === 'income' || c.id === EXTRA_CATEGORY_ID ||
       budgeted?.includes(c.id) || c.id === editing?.categoryId
     ))
 
   // Si al cambiar de período la categoría elegida ya no tiene presupuesto, hay que elegir otra.
   useEffect(() => {
-    if (budgeted && categories.length && form.categoryId && !available.some((c) => c.id === form.categoryId)) set({ categoryId: '' })
-  }, [budgeted, categories, form.type])
+    if (!isFlight && budgeted && categories.length && form.categoryId && !available.some((c) => c.id === form.categoryId)) set({ categoryId: '' })
+  }, [budgeted, categories, form.kind])
 
   const dateMatch = periodForDate(periods, form.date)
   const changeDate = (date: string) => set({ date, periodId: periodForDate(periods, date)?.id ?? form.periodId })
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!form.categoryId) { setError('Elige una categoría.'); return }
+    if (!isFlight && !form.categoryId) { setError('Elige una categoría.'); return }
     setBusy(true)
     setError('')
-    const category = categories.find((c) => c.id === form.categoryId)
-    const payload = { ...form, amount: Number(form.amount), description: form.description.trim() || category?.name }
     try {
+      let category = categories.find((c) => c.id === form.categoryId)
+      if (isFlight && !(editing?.flightDate && category)) {
+        // Los pasajes van a su propia categoría; si no existe, se crea la primera vez.
+        const known: Category[] = categories.length ? categories : (await categoriesAPI.list()).data.data
+        category = known.find(isFlightCategory)
+          ?? (await categoriesAPI.create({ name: FLIGHT_CATEGORY, type: 'expense', color: '#0ea5e9' })).data.data as Category
+      }
+      const { kind, flightOrigin, flightDestination, flightDate, flightReturnDate, ...rest } = form
+      const route = `${flightOrigin.trim()} a ${flightDestination.trim()}`
+      // Si la descripción era la ruta anterior, se actualiza junto con ella.
+      const oldRoute = editing?.flightDate ? `${editing.flightOrigin} a ${editing.flightDestination}` : null
+      const typed = form.description.trim()
+      const payload = {
+        ...rest, type, amount: Number(form.amount), categoryId: category!.id,
+        description: isFlight ? (typed && typed !== oldRoute ? typed : route) : typed || category!.name,
+        isFixed: isFlight ? false : form.isFixed,
+        ...(isFlight
+          ? { flightOrigin: flightOrigin.trim(), flightDestination: flightDestination.trim(), flightDate, flightReturnDate: flightReturnDate || null }
+          : { flightDate: null }),
+      }
       if (editing) await transactionsAPI.update(editing.id, payload)
       else await transactionsAPI.create(payload)
       localStorage.setItem(LAST_METHOD, form.paymentMethod)
-      const saved = form.type === 'expense' ? 'Gasto guardado' : 'Ingreso guardado'
+      const saved = { expense: 'Gasto guardado', flight: 'Pasaje guardado', income: 'Ingreso guardado' }[form.kind]
       const period = periods.find((p) => p.id === form.periodId)
       notify(period && period.id !== selectedPeriodId ? `${saved} en ${period.name}` : saved)
       bump()
@@ -106,16 +132,44 @@ export default function TransactionForm({ editing }: { editing: Transaction | nu
   return (
     <Sheet title={editing ? 'Editar movimiento' : 'Nuevo movimiento'} onClose={closeForm}>
       <form onSubmit={submit} className="space-y-4">
-        <TypeToggle value={form.type} onChange={(type) => type !== form.type && set({ type, categoryId: '' })} />
+        <TypeToggle options={['expense', 'flight', 'income'] as const} value={form.kind} onChange={(kind) => kind !== form.kind && set({ kind, categoryId: '' })} />
 
         <div>
           <label className="label" htmlFor="tx-amount">Monto</label>
           <MoneyInput id="tx-amount" big autoFocus={!editing} value={form.amount} onChange={(amount) => set({ amount })} />
         </div>
 
-        <fieldset>
+        {isFlight && (
+          <>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="min-w-0">
+                <label className="label" htmlFor="f-from">Desde</label>
+                <input id="f-from" type="text" className="input" placeholder="La Serena" list="ciudades" maxLength={80} required
+                  value={form.flightOrigin} onChange={(e) => set({ flightOrigin: e.target.value })} />
+              </div>
+              <div className="min-w-0">
+                <label className="label" htmlFor="f-to">Hasta</label>
+                <input id="f-to" type="text" className="input" placeholder="Antofagasta" list="ciudades" maxLength={80} required
+                  value={form.flightDestination} onChange={(e) => set({ flightDestination: e.target.value })} />
+              </div>
+              <datalist id="ciudades">
+                {['La Serena', 'Antofagasta', 'Calama', 'Santiago', 'Copiapó', 'Iquique', 'Arica'].map((c) => <option key={c} value={c} />)}
+              </datalist>
+              <div className="min-w-0">
+                <label className="label" htmlFor="f-date">Vuelo de ida</label>
+                <input id="f-date" type="date" className="input" required value={form.flightDate} onChange={(e) => set({ flightDate: e.target.value })} />
+              </div>
+              <div className="min-w-0">
+                <label className="label" htmlFor="f-back">Vuelta (opcional)</label>
+                <input id="f-back" type="date" className="input" min={form.flightDate || undefined} value={form.flightReturnDate} onChange={(e) => set({ flightReturnDate: e.target.value })} />
+              </div>
+            </div>
+          </>
+        )}
+
+        {!isFlight && <fieldset>
           <legend className="label">Categoría</legend>
-          {form.type === 'expense' && budgeted === null && form.periodId ? (
+          {type === 'expense' && budgeted === null && form.periodId ? (
             <p className="text-ink-soft py-2">Cargando categorías…</p>
           ) : (
             <div className="flex flex-wrap gap-2">
@@ -129,23 +183,23 @@ export default function TransactionForm({ editing }: { editing: Transaction | nu
               ))}
             </div>
           )}
-          {form.type === 'income' && categories.length > 0 && available.length === 0 && (
+          {type === 'income' && categories.length > 0 && available.length === 0 && (
             <p className="text-sm text-ink-soft">No tienes categorías de ingreso. Crea una, por ejemplo Sueldo, en Categorías.</p>
           )}
-          {form.type === 'expense' && budgeted?.length === 0 && (
+          {type === 'expense' && budgeted?.length === 0 && (
             <p className="text-sm text-ink-soft mt-2">Este período no tiene presupuestos. Crea uno para ver sus categorías aquí.</p>
           )}
-        </fieldset>
+        </fieldset>}
 
         <div>
           <label className="label" htmlFor="tx-desc">Descripción (opcional)</label>
-          <input id="tx-desc" type="text" className="input" placeholder="Si la dejas vacía, se usa la categoría"
+          <input id="tx-desc" type="text" className="input" placeholder={isFlight ? 'Si la dejas vacía, se usa la ruta' : 'Si la dejas vacía, se usa la categoría'}
             value={form.description} onChange={(e) => set({ description: e.target.value })} />
         </div>
 
         <div className="grid grid-cols-2 gap-3">
           <div className="min-w-0">
-            <label className="label" htmlFor="tx-date">Fecha</label>
+            <label className="label" htmlFor="tx-date">{isFlight ? 'Fecha de compra' : 'Fecha'}</label>
             <input id="tx-date" type="date" className="input" value={form.date} onChange={(e) => changeDate(e.target.value)} required />
           </div>
           <div className="min-w-0">
@@ -162,13 +216,14 @@ export default function TransactionForm({ editing }: { editing: Transaction | nu
             {!form.periodId && <option value="">Elige un período</option>}
             {periods.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
+          {isFlight && dateMatch && <p className="text-sm text-ink-soft mt-1">El pasaje se descuenta cuando lo compras, no cuando vuelas.</p>}
           {!dateMatch && <p className="text-sm text-over mt-1">Ningún período incluye esta fecha. Revisa que sea el correcto o crea uno nuevo.</p>}
         </div>
 
-        <label className="flex items-center gap-3 min-h-[44px] cursor-pointer">
+        {!isFlight && <label className="flex items-center gap-3 min-h-[44px] cursor-pointer">
           <input type="checkbox" className="w-5 h-5 accent-petrol" checked={form.isFixed} onChange={(e) => set({ isFixed: e.target.checked })} />
           <span>Se repite todos los períodos (fijo)</span>
-        </label>
+        </label>}
 
         <details open={!!form.notes || undefined}>
           <summary className="cursor-pointer text-petrol font-medium py-2">Agregar notas</summary>
@@ -180,7 +235,7 @@ export default function TransactionForm({ editing }: { editing: Transaction | nu
         <div className="sticky bottom-0 bg-white flex gap-3 py-3 -mb-3">
           {editing && <button type="button" className="btn-danger" onClick={remove} disabled={busy}><Trash2 size={18} /> Eliminar</button>}
           <button type="submit" className="btn-primary flex-1" disabled={busy}>
-            {busy ? 'Guardando…' : form.type === 'expense' ? 'Guardar gasto' : 'Guardar ingreso'}
+            {busy ? 'Guardando…' : { expense: 'Guardar gasto', flight: 'Guardar pasaje', income: 'Guardar ingreso' }[form.kind]}
           </button>
         </div>
       </form>

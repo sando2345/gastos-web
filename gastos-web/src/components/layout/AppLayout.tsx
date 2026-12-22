@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { Home, ArrowLeftRight, Target, Tags, Calendar, ClipboardList, LogOut, Menu, Plus } from 'lucide-react'
+import { Home, ArrowLeftRight, Target, Tags, Calendar, ClipboardList, LogOut, Menu, Plane, Plus, Send } from 'lucide-react'
 import { useAuthStore } from '../../store/authStore'
 import { usePeriodStore } from '../../store/periodStore'
 import { useUiStore } from '../../store/uiStore'
@@ -14,9 +14,11 @@ export const mainNav = [
   { to: '/budgets', icon: Target, label: 'Presupuestos' },
 ]
 export const setupNav = [
+  { to: '/flights', icon: Plane, label: 'Pasajes' },
   { to: '/periods', icon: Calendar, label: 'Períodos' },
   { to: '/budget-templates', icon: ClipboardList, label: 'Presupuestos base' },
   { to: '/categories', icon: Tags, label: 'Categorías' },
+  { to: '/telegram', icon: Send, label: 'Telegram' },
 ]
 const PERIOD_PAGES = mainNav.map((n) => n.to)
 

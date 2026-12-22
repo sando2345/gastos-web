@@ -68,13 +68,15 @@ export function MoneyInput({ id, value, onChange, big, autoFocus, optional }: {
   )
 }
 
-export function TypeToggle({ value, onChange }: { value: 'income' | 'expense'; onChange: (t: 'income' | 'expense') => void }) {
+const KIND_LABELS = { expense: 'Gasto', flight: 'Pasaje', income: 'Ingreso' }
+
+export function TypeToggle<K extends keyof typeof KIND_LABELS>({ value, options, onChange }: { value: K; options: readonly K[]; onChange: (t: K) => void }) {
   return (
-    <div className="grid grid-cols-2 p-1 bg-ground rounded-lg" role="group" aria-label="Tipo">
-      {(['expense', 'income'] as const).map((t) => (
+    <div className="grid grid-flow-col auto-cols-fr p-1 bg-ground rounded-lg" role="group" aria-label="Tipo">
+      {options.map((t) => (
         <button key={t} type="button" aria-pressed={value === t} onClick={() => onChange(t)}
           className={`min-h-[40px] rounded-md font-semibold text-sm transition-colors ${value === t ? 'bg-white shadow-sm' : 'text-ink-soft'}`}>
-          {t === 'expense' ? 'Gasto' : 'Ingreso'}
+          {KIND_LABELS[t]}
         </button>
       ))}
     </div>

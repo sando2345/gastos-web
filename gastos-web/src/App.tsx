@@ -8,6 +8,8 @@ import Budgets from './pages/Budgets'
 import Categories from './pages/Categories'
 import Periods from './pages/Periods'
 import AppLayout from './components/layout/AppLayout'
+import Flights from './pages/Flights'
+import Telegram from './pages/Telegram'
 import More from './pages/More'
 import BudgetTemplates from './pages/BudgetTemplates'
 
@@ -33,6 +35,8 @@ export default function App() {
           <Route path="budgets" element={<Budgets />} />
           <Route path="budget-templates" element={<BudgetTemplates />} />
           <Route path="periods" element={<Periods />} />
+          <Route path="flights" element={<Flights />} />
+          <Route path="telegram" element={<Telegram />} />
           <Route path="more" element={<More />} />
           <Route path="categories" element={<Categories />} />
         </Route>

@@ -38,6 +38,10 @@ export interface Transaction {
   notes?: string
   isFixed: boolean
   periodId?: string
+  flightDate?: string | null
+  flightReturnDate?: string | null
+  flightOrigin?: string | null
+  flightDestination?: string | null
 }
 
 export interface Category {
@@ -92,6 +96,7 @@ export const transactionsAPI = {
   delete: (id: string) => api.delete(`/api/transactions/${id}`),
   dashboard: (periodId?: string) =>
     api.get('/api/transactions/dashboard', { params: { periodId } }),
+  flights: () => api.get('/api/transactions/flights'),
   copyFixed: (fromPeriodId: string, toPeriodId: string) =>
     api.post('/api/transactions/copy-fixed', { fromPeriodId, toPeriodId }),
 }
@@ -115,6 +120,12 @@ export const periodsAPI = {
   create: (data: object) => api.post('/api/periods', data),
   update: (id: string, data: object) => api.patch(`/api/periods/${id}`, data),
   delete: (id: string) => api.delete(`/api/periods/${id}`),
+}
+
+export const telegramAPI = {
+  status: () => api.get('/api/telegram'),
+  link: () => api.post('/api/telegram/link'),
+  unlink: () => api.delete('/api/telegram'),
 }
 
 export const budgetTemplatesAPI = {

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Copy, Pin } from 'lucide-react'
+import { Copy, Pin, Plane } from 'lucide-react'
 import { transactionsAPI, Transaction } from '../lib/api'
 import { usePeriodStore } from '../store/periodStore'
 import { useUiStore } from '../store/uiStore'
@@ -79,6 +79,7 @@ function List({ periodId }: { periodId: string }) {
                   <span className="flex-1 min-w-0">
                     <span className="flex items-center gap-1.5">
                       <span className="font-medium truncate">{t.description}</span>
+                      {t.flightDate && <Plane size={14} className="text-ink-soft flex-shrink-0" aria-label="Pasaje" />}
                       {t.isFixed && <Pin size={14} className="text-ink-soft flex-shrink-0" aria-label="Fijo" />}
                     </span>
                     <span className="block text-sm text-ink-soft truncate">

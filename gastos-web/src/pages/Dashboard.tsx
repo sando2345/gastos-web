@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { transactionsAPI, budgetsAPI, Budget, DashboardStats, EXTRA_CATEGORY_ID } from '../lib/api'
+import { transactionsAPI, budgetsAPI, Budget, DashboardStats, Transaction, EXTRA_CATEGORY_ID } from '../lib/api'
 import { usePeriodStore } from '../store/periodStore'
 import { useUiStore } from '../store/uiStore'
 import { useLoad } from '../lib/useLoad'
@@ -18,13 +18,14 @@ function Summary({ periodId }: { periodId: string }) {
     // Primero los presupuestos: al pedirlos, la API crea los del período a partir de los presupuestos base.
     const budgets: Budget[] = (await budgetsAPI.list(periodId)).data.data
     const stats: DashboardStats = (await transactionsAPI.dashboard(periodId)).data.data
-    return { periodId, budgets, stats }
+    const flights: Transaction[] = (await transactionsAPI.flights()).data.data
+    return { periodId, budgets, stats, flights }
   }, [periodId, version])
 
   if (error) return <LoadError text={error} retry={reload} />
   if (!data || (loading && data.periodId !== periodId)) return <Loading />
 
-  const { budgets, stats } = data
+  const { budgets, stats, flights } = data
   const period = periods.find((p) => p.id === periodId)!
   const now = today()
   const start = dayOf(period.startDate)
@@ -124,6 +125,7 @@ function Summary({ periodId }: { periodId: string }) {
         </section>
 
         <div className="space-y-5">
+          <FlightsCard flights={flights} periodId={periodId} start={start} end={end} />
           <section className="panel p-5">
             <h2 className="text-lg font-semibold mb-2">Tipos de gasto</h2>
             <dl className="divide-y divide-line">
@@ -140,6 +142,26 @@ function Summary({ periodId }: { periodId: string }) {
         </div>
       </div>
     </div>
+  )
+}
+
+// Separa lo comprado en este período de lo que se vuela en él y ya estaba pagado.
+function FlightsCard({ flights, periodId, start, end }: { flights: Transaction[]; periodId: string; start: string; end: string }) {
+  const sum = (list: Transaction[]) => list.reduce((s, t) => s + Number(t.amount), 0)
+  const bought = flights.filter((t) => t.periodId === periodId)
+  const prepaid = flights.filter((t) => t.periodId !== periodId && dayOf(t.flightDate!) >= start && dayOf(t.flightDate!) <= end)
+  if (!bought.length && !prepaid.length) return null
+  return (
+    <section className="panel p-5">
+      <div className="flex items-baseline justify-between mb-2">
+        <h2 className="text-lg font-semibold">Pasajes</h2>
+        <Link to="/flights" className="text-petrol font-medium underline">Ver vuelos</Link>
+      </div>
+      <dl className="divide-y divide-line">
+        <div className="flex justify-between gap-3 py-2.5"><dt className="text-ink-soft">Comprados en este período</dt><dd className="num font-semibold">{fmt(sum(bought))}</dd></div>
+        <div className="flex justify-between gap-3 py-2.5"><dt className="text-ink-soft">Vuelos de este período que ya habías pagado</dt><dd className="num font-semibold">{fmt(sum(prepaid))}</dd></div>
+      </dl>
+    </section>
   )
 }
 

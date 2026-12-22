@@ -62,7 +62,7 @@ function CategoryForm({ editing, onClose, onSaved }: { editing: Category | null;
         e.preventDefault()
         run(() => (editing ? categoriesAPI.update(editing.id, form) : categoriesAPI.create(form)), 'No se pudo guardar la categoría.')
       }}>
-        {!editing && <TypeToggle value={form.type} onChange={(type) => setForm({ ...form, type })} />}
+        {!editing && <TypeToggle options={['expense', 'income'] as const} value={form.type} onChange={(type) => setForm({ ...form, type })} />}
         <div>
           <label className="label" htmlFor="c-name">Nombre</label>
           <input id="c-name" type="text" className="input" placeholder="Ej.: Pasajes de avión" value={form.name}

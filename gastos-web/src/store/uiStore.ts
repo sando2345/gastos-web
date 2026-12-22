@@ -1,11 +1,13 @@
 import { create } from 'zustand'
 import type { Transaction } from '../lib/api'
 
+export type FormKind = 'expense' | 'flight' | 'income'
+
 interface UiStore {
   formOpen: boolean
   editing: Transaction | null
-  newType: 'income' | 'expense'
-  openForm: (t?: Transaction, newType?: 'income' | 'expense') => void
+  newType: FormKind
+  openForm: (t?: Transaction, newType?: FormKind) => void
   closeForm: () => void
   toast: { text: string; error: boolean; id: number } | null
   notify: (text: string, error?: boolean) => void
