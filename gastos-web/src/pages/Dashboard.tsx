@@ -4,6 +4,7 @@ import { usePeriodStore } from '../store/periodStore'
 import { useUiStore } from '../store/uiStore'
 import { useLoad } from '../lib/useLoad'
 import { dayOf, daysBetween, fmt, fmtFull, fmtShort, periodForDate, today } from '../lib/format'
+import { PAYMENT_METHODS } from '../components/TransactionForm'
 import NeedsPeriod from '../components/NeedsPeriod'
 import { Bar, Loading, LoadError, Page, Swatch } from '../components/ui'
 
@@ -18,14 +19,17 @@ function Summary({ periodId }: { periodId: string }) {
     // Primero los presupuestos: al pedirlos, la API crea los del período a partir de los presupuestos base.
     const budgets: Budget[] = (await budgetsAPI.list(periodId)).data.data
     const stats: DashboardStats = (await transactionsAPI.dashboard(periodId)).data.data
-    const flights: Transaction[] = (await transactionsAPI.flights()).data.data
-    return { periodId, budgets, stats, flights }
+    const [f, e] = await Promise.all([transactionsAPI.flights(), transactionsAPI.list({ periodId, type: 'expense', limit: 1000 })])
+    const byMethod: Record<string, number> = {}
+    for (const t of e.data.data as Transaction[]) byMethod[t.paymentMethod] = (byMethod[t.paymentMethod] ?? 0) + Number(t.amount)
+    return { periodId, budgets, stats, flights: f.data.data as Transaction[], byMethod }
   }, [periodId, version])
 
   if (error) return <LoadError text={error} retry={reload} />
   if (!data || (loading && data.periodId !== periodId)) return <Loading />
 
-  const { budgets, stats, flights } = data
+  const { budgets, stats, flights, byMethod } = data
+  const methods = PAYMENT_METHODS.filter((m) => byMethod[m.value]).sort((a, b) => byMethod[b.value] - byMethod[a.value])
   const period = periods.find((p) => p.id === periodId)!
   const now = today()
   const start = dayOf(period.startDate)
@@ -64,6 +68,12 @@ function Summary({ periodId }: { periodId: string }) {
         <dl className="grid grid-cols-2 gap-3 mt-4 max-w-md">
           <div><dt className="text-sm text-ink-soft">Ingresos</dt><dd className="num text-lg font-semibold">{fmt(income)}</dd></div>
           <div><dt className="text-sm text-ink-soft">Gastos</dt><dd className="num text-lg font-semibold">{fmt(spent)}</dd></div>
+          <div className="col-span-2">
+            <dt className="text-sm text-ink-soft">Gastado con tarjeta de crédito</dt>
+            <dd className="num text-lg font-semibold">
+              {byMethod.credit_card ? <Link to="/transactions?medio=credit_card" className="underline decoration-line underline-offset-4">{fmt(byMethod.credit_card)}</Link> : fmt(0)}
+            </dd>
+          </div>
         </dl>
 
         {income > 0 ? (
@@ -127,6 +137,23 @@ function Summary({ periodId }: { periodId: string }) {
         </section>
 
         <div className="space-y-5">
+          {methods.length > 0 && (
+            <section className="panel p-5">
+              <h2 className="text-lg font-semibold mb-2">Por medio de pago</h2>
+              <ul className="divide-y divide-line">
+                {methods.map((m) => (
+                  <li key={m.value} className="py-3">
+                    <div className="flex justify-between gap-3 mb-2">
+                      <Link to={`/transactions?medio=${m.value}`} className="font-medium underline decoration-line underline-offset-4">{m.label}</Link>
+                      <span className="num font-semibold">{fmt(byMethod[m.value])}</span>
+                    </div>
+                    <Bar pct={(byMethod[m.value] / spent) * 100} />
+                    <p className="text-sm text-ink-soft mt-1">{Math.round((byMethod[m.value] / spent) * 100)}% de tus gastos</p>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           <FlightsCard flights={flights} periodId={periodId} start={start} end={end} />
           <section className="panel p-5">
             <h2 className="text-lg font-semibold mb-2">Tipos de gasto</h2>

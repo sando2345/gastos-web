@@ -20,7 +20,7 @@ function List({ periodId }: { periodId: string }) {
   const { periods, version, bump } = usePeriodStore()
   const { openForm, notify } = useUiStore()
   const [filter, setFilter] = useState<(typeof FILTERS)[number][0]>('all')
-  // La categoría va en la dirección, para poder abrir la lista ya filtrada desde el Resumen.
+  // La categoría y el medio de pago van en la dirección, para abrir la lista ya filtrada desde el Resumen.
   const [params, setParams] = useSearchParams()
   const [copying, setCopying] = useState(false)
   const { data, error, loading, reload } = useLoad(async () => {
@@ -35,7 +35,15 @@ function List({ periodId }: { periodId: string }) {
   const categories = [...new Map(byType.map((t) => [t.categoryId, t.category?.name ?? 'Sin nombre']))].sort((a, b) => a[1].localeCompare(b[1], 'es'))
   const wanted = params.get('categoria')
   const categoryId = categories.some(([id]) => id === wanted) ? wanted! : ''
-  const items = byType.filter((t) => !categoryId || t.categoryId === categoryId)
+  const methods = PAYMENT_METHODS.filter((m) => byType.some((t) => t.paymentMethod === m.value))
+  const method = methods.find((m) => m.value === params.get('medio'))?.value ?? ''
+  const setParam = (key: string, value: string) => {
+    const next = new URLSearchParams(params)
+    if (value) next.set(key, value)
+    else next.delete(key)
+    setParams(next, { replace: true })
+  }
+  const items = byType.filter((t) => (!categoryId || t.categoryId === categoryId) && (!method || t.paymentMethod === method))
   const total = items.reduce((s, t) => s + (t.type === 'income' ? 1 : -1) * Number(t.amount), 0)
   const days = new Map<string, Transaction[]>()
   items.forEach((t) => { const d = dayOf(t.date); days.set(d, [...(days.get(d) ?? []), t]) })
@@ -74,14 +82,24 @@ function List({ periodId }: { periodId: string }) {
       </div>
 
       {categories.length > 0 && (
-        <div className="mb-5 sm:max-w-sm">
-          <label className="label" htmlFor="m-cat">Categoría</label>
-          <select id="m-cat" className="input" value={categoryId}
-            onChange={(e) => setParams(e.target.value ? { categoria: e.target.value } : {}, { replace: true })}>
-            <option value="">Todas las categorías</option>
-            {categories.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-          </select>
-          {categoryId && (
+        <div className="mb-5 sm:max-w-xl">
+          <div className="grid grid-cols-2 gap-3">
+            <div className="min-w-0">
+              <label className="label" htmlFor="m-cat">Categoría</label>
+              <select id="m-cat" className="input" value={categoryId} onChange={(e) => setParam('categoria', e.target.value)}>
+                <option value="">Todas</option>
+                {categories.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+              </select>
+            </div>
+            <div className="min-w-0">
+              <label className="label" htmlFor="m-method">Medio de pago</label>
+              <select id="m-method" className="input" value={method} onChange={(e) => setParam('medio', e.target.value)}>
+                <option value="">Todos</option>
+                {methods.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
+              </select>
+            </div>
+          </div>
+          {(categoryId || method) && (
             <p className="mt-2 text-ink-soft">
               {items.length} {items.length === 1 ? 'movimiento' : 'movimientos'}, total <strong className="num text-ink">{fmt(Math.abs(total))}</strong>
             </p>
