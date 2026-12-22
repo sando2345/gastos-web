@@ -58,8 +58,9 @@ function Summary({ periodId }: { periodId: string }) {
       <section className="panel p-5 md:p-7" aria-label="Avance del período">
         {budget > 0 ? (
           <>
-            <p className="text-ink-soft">{left >= 0 ? 'Te queda' : 'Te pasaste en'}</p>
-            <p className={`num text-4xl md:text-5xl font-bold tracking-tight ${left < 0 ? 'text-over' : ''}`}>{fmt(Math.abs(left))}</p>
+            <p className="text-ink-soft">Has gastado</p>
+            <p className={`num text-4xl md:text-5xl font-bold tracking-tight ${left < 0 ? 'text-over' : ''}`}>{fmt(spent)}</p>
+            <p className="mt-1">de un límite de <span className="num">{fmt(budget)}</span> que definiste en <Link to="/budgets" className="text-petrol font-medium underline">tus presupuestos</Link></p>
             <div className="relative mt-9 mb-3">
               <div className="h-5 rounded bg-petrol-wash overflow-hidden">
                 <div className={`h-full rounded-r ${left < 0 ? 'bg-over' : 'bg-petrol'}`} style={{ width: `${Math.min(pct, 100)}%` }} />
@@ -72,15 +73,17 @@ function Summary({ periodId }: { periodId: string }) {
             </div>
             <div className="flex justify-between text-sm text-ink-soft num"><span>{fmtShort(start)}</span><span>{fmtShort(end)}</span></div>
             <p className="mt-3">
-              Gastaste <strong className="num">{fmt(spent)}</strong> de <span className="num">{fmt(budget)}</span> ({Math.round(pct)}%).
-              {isCurrent && left > 0 && <> Quedan {daysLeft} {daysLeft === 1 ? 'día' : 'días'}: unos <strong className="num">{fmt(left / daysLeft)}</strong> por día.</>}
+              {spent === 0 ? 'Todavía no registras gastos en este período.'
+                : left < 0 ? <>Te pasaste de tu límite por <strong className="num">{fmt(-left)}</strong>.</>
+                : <>Usaste el {Math.round(pct)}% de tu límite.</>}
+              {isCurrent && spent > 0 && left > 0 && <> Para no pasarte en {daysLeft === 1 ? 'el día que queda' : `los ${daysLeft} días que quedan`}, gasta hasta <strong className="num">{fmt(left / daysLeft)}</strong>{daysLeft > 1 && ' por día'}.</>}
             </p>
           </>
         ) : (
           <>
             <p className="text-ink-soft">Gastado en el período</p>
             <p className="num text-4xl font-bold tracking-tight">{fmt(spent)}</p>
-            <p className="mt-3">Define presupuestos para ver cuánto te queda. <Link to="/budgets" className="text-petrol font-semibold underline">Crear presupuesto</Link></p>
+            <p className="mt-3">Define presupuestos para comparar tus gastos con un límite. <Link to="/budgets" className="text-petrol font-semibold underline">Crear presupuesto</Link></p>
           </>
         )}
       </section>
@@ -103,7 +106,7 @@ function Summary({ periodId }: { periodId: string }) {
                     <p className={`text-sm mt-1 num ${over ? 'text-over font-medium' : 'text-ink-soft'}`}>
                       {r.budget === 0 ? (r.id === EXTRA_CATEGORY_ID ? 'Fuera del presupuesto' : 'Sin presupuesto')
                         : over ? `Excedido por ${fmt(r.spent - r.budget)} (límite ${fmt(r.budget)})`
-                        : `Quedan ${fmt(r.budget - r.spent)} de ${fmt(r.budget)}`}
+                        : `${Math.round((r.spent / r.budget) * 100)}% de tu límite de ${fmt(r.budget)}`}
                     </p>
                   </li>
                 )

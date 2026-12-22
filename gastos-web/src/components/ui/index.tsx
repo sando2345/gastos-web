@@ -55,13 +55,13 @@ export function LoadError({ text, retry }: { text: string; retry: () => void }) 
   return <Notice title="No se pudo cargar" text={text} action={<button className="btn-secondary" onClick={retry}>Reintentar</button>} />
 }
 
-export function MoneyInput({ id, value, onChange, big, autoFocus }: {
-  id: string; value: string; onChange: (digits: string) => void; big?: boolean; autoFocus?: boolean
+export function MoneyInput({ id, value, onChange, big, autoFocus, optional }: {
+  id: string; value: string; onChange: (digits: string) => void; big?: boolean; autoFocus?: boolean; optional?: boolean
 }) {
   return (
     <div className="relative">
       <span className={`absolute left-3 top-1/2 -translate-y-1/2 text-ink-soft ${big ? 'text-2xl' : ''}`}>$</span>
-      <input id={id} type="text" inputMode="numeric" autoComplete="off" placeholder="0" required autoFocus={autoFocus}
+      <input id={id} type="text" inputMode="numeric" autoComplete="off" placeholder="0" required={!optional} autoFocus={autoFocus}
         className={`input num pl-8 ${big ? 'text-3xl font-bold h-16 pl-10' : ''}`}
         value={withThousands(value)} onChange={(e) => onChange(onlyDigits(e.target.value))} />
     </div>

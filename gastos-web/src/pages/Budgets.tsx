@@ -43,7 +43,7 @@ function List({ periodId }: { periodId: string }) {
       ) : (
         <>
           <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-            <p className="text-ink-soft">Total: <strong className="num text-ink">{fmt(budgets.reduce((s, b) => s + Number(b.amount), 0))}</strong></p>
+            <p className="text-ink-soft">Límite total de gasto: <strong className="num text-ink">{fmt(budgets.reduce((s, b) => s + Number(b.amount), 0))}</strong></p>
             <button className="btn-secondary" onClick={() => setForm({ editing: null })}><Plus size={18} /> Nuevo</button>
           </div>
           <ul className="panel divide-y divide-line overflow-hidden">
@@ -61,7 +61,7 @@ function List({ periodId }: { periodId: string }) {
                     </span>
                     <Bar pct={limit > 0 ? (used / limit) * 100 : 0} over={over} />
                     <span className={`block text-sm mt-1.5 num ${over ? 'text-over font-medium' : 'text-ink-soft'}`}>
-                      {over ? `Excedido por ${fmt(used - limit)}` : `Quedan ${fmt(limit - used)}`}
+                      {over ? `Excedido por ${fmt(used - limit)}` : limit > 0 ? `${Math.round((used / limit) * 100)}% de tu límite` : ''}
                     </span>
                   </button>
                 </li>

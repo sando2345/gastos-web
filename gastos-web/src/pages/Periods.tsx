@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
-import { periodsAPI, Period } from '../lib/api'
+import { budgetsAPI, budgetTemplatesAPI, periodsAPI, Budget, Period } from '../lib/api'
 import { usePeriodStore } from '../store/periodStore'
 import { useUiStore } from '../store/uiStore'
-import { addDays, addMonth, dayOf, errorText, fmtFull, periodForDate, today } from '../lib/format'
-import { Loading, LoadError, Notice, Page, Sheet } from '../components/ui'
+import { addDays, addMonth, dayOf, errorText, fmt, fmtFull, periodForDate, toDigits, today } from '../lib/format'
+import { Loading, LoadError, MoneyInput, Notice, Page, Sheet } from '../components/ui'
 
 export default function Periods() {
   const { periods, status, error, selectedPeriodId, setSelectedPeriodId, loadPeriods, bump } = usePeriodStore()
@@ -51,19 +51,20 @@ export default function Periods() {
           ))}
         </ul>
       )}
-      {form && <PeriodForm editing={form.editing} periods={periods} onClose={() => setForm(null)} onSaved={async (p) => {
+      {form && <PeriodForm editing={form.editing} periods={periods} onClose={() => setForm(null)} onSaved={async (p, limitsOk) => {
         await loadPeriods()
         if (!form.editing && periodForDate([p], today())) setSelectedPeriodId(p.id)
         bump()
         setForm(null)
-        notify('Período guardado')
+        if (limitsOk) notify('Período guardado')
+        else notify('El período se creó, pero no se guardaron todos los límites. Revísalos en Presupuestos.', true)
       }} />}
     </Page>
   )
 }
 
 function PeriodForm({ editing, periods, onClose, onSaved }: {
-  editing: Period | null; periods: Period[]; onClose: () => void; onSaved: (p: Period) => Promise<void>
+  editing: Period | null; periods: Period[]; onClose: () => void; onSaved: (p: Period, limitsOk: boolean) => Promise<void>
 }) {
   // Un período nuevo parte propuesto a continuación del último, con el mismo día de cierre.
   const lastEnd = periods.map((p) => dayOf(p.endDate)).sort().pop()
@@ -72,6 +73,29 @@ function PeriodForm({ editing, periods, onClose, onSaved }: {
   const [end, setEnd] = useState(editing ? dayOf(editing.endDate) : lastEnd ? addMonth(lastEnd) : '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  // Límites que se copiarán al período nuevo, para revisarlos antes de guardar.
+  const [templates, setTemplates] = useState<Budget[]>([])
+  const [limits, setLimits] = useState<Record<string, string>>({})
+  useEffect(() => {
+    if (editing) return
+    budgetTemplatesAPI.list().then((r) => {
+      const list: Budget[] = r.data.data
+      setTemplates(list)
+      setLimits(Object.fromEntries(list.map((t) => [t.categoryId, toDigits(t.amount)])))
+    }).catch(() => {}) // si falla, el período se crea igual con los presupuestos base
+  }, [])
+  const total = Object.values(limits).reduce((s, v) => s + Number(v), 0)
+
+  // La API copia los presupuestos base al pedirlos por primera vez; después se aplican los cambios.
+  const applyLimits = async (periodId: string) => {
+    const budgets: Budget[] = (await budgetsAPI.list(periodId)).data.data
+    for (const b of budgets) {
+      const wanted = limits[b.categoryId]
+      if (wanted === undefined || Number(wanted) === Number(b.amount)) continue
+      if (Number(wanted) > 0) await budgetsAPI.update(b.id, { amount: Number(wanted) })
+      else await budgetsAPI.delete(b.id)
+    }
+  }
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -83,7 +107,8 @@ function PeriodForm({ editing, periods, onClose, onSaved }: {
     try {
       const payload = { name: name.trim() || undefined, startDate: start, endDate: end }
       const res = editing ? await periodsAPI.update(editing.id, payload) : await periodsAPI.create(payload)
-      await onSaved(res.data.data)
+      const limitsOk = editing || !templates.length ? true : await applyLimits(res.data.data.id).then(() => true, () => false)
+      await onSaved(res.data.data, limitsOk)
     } catch (err) {
       setError(errorText(err, 'No se pudo guardar el período.'))
       setBusy(false)
@@ -107,6 +132,23 @@ function PeriodForm({ editing, periods, onClose, onSaved }: {
           <label className="label" htmlFor="p-name">Nombre (opcional)</label>
           <input id="p-name" type="text" className="input" placeholder="Si lo dejas vacío, se usa el mes de cierre" value={name} onChange={(e) => setName(e.target.value)} />
         </div>
+        {templates.length > 0 && (
+          <details className="border border-line rounded-lg">
+            <summary className="cursor-pointer px-3 py-3">
+              Límite de gasto: <strong className="num">{fmt(total)}</strong>
+              <span className="block text-sm text-petrol font-medium">Revisar o cambiar por categoría</span>
+            </summary>
+            <div className="px-3 pb-3 space-y-2">
+              <p className="text-sm text-ink-soft">Son tus presupuestos base. Lo que cambies aquí vale solo para este período; deja en blanco lo que no quieras usar.</p>
+              {templates.map((t) => (
+                <div key={t.id} className="grid grid-cols-[1fr_9rem] items-center gap-3">
+                  <label htmlFor={`l-${t.id}`}>{t.category?.name}</label>
+                  <MoneyInput id={`l-${t.id}`} optional value={limits[t.categoryId] ?? ''} onChange={(v) => setLimits((l) => ({ ...l, [t.categoryId]: v }))} />
+                </div>
+              ))}
+            </div>
+          </details>
+        )}
         {error && <p role="alert" className="bg-over-wash text-over rounded-lg px-3 py-2">{error}</p>}
         <button type="submit" className="btn-primary w-full" disabled={busy}>{busy ? 'Guardando…' : 'Guardar período'}</button>
       </form>
