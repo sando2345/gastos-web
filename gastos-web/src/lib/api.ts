@@ -38,10 +38,21 @@ export interface Transaction {
   notes?: string
   isFixed: boolean
   periodId?: string
+  installmentGroup?: string | null
+  installmentNumber?: number | null
+  installmentTotal?: number | null
   flightDate?: string | null
   flightReturnDate?: string | null
   flightOrigin?: string | null
   flightDestination?: string | null
+}
+
+// Compra en cuotas resumida: amount es el total y pending lo que falta por cobrar.
+export interface Purchase extends Transaction {
+  pending: number
+  current: number | null
+  installment: number
+  lastDue: string
 }
 
 export interface Category {
@@ -97,6 +108,8 @@ export const transactionsAPI = {
   dashboard: (periodId?: string) =>
     api.get('/api/transactions/dashboard', { params: { periodId } }),
   flights: () => api.get('/api/transactions/flights'),
+  installments: () => api.get('/api/transactions/installments'),
+  updatePurchase: (group: string, data: object) => api.patch(`/api/transactions/installments/${group}`, data),
   copyFixed: (fromPeriodId: string, toPeriodId: string) =>
     api.post('/api/transactions/copy-fixed', { fromPeriodId, toPeriodId }),
 }

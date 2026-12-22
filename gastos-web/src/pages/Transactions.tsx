@@ -83,7 +83,7 @@ function List({ periodId }: { periodId: string }) {
                       {t.isFixed && <Pin size={14} className="text-ink-soft flex-shrink-0" aria-label="Fijo" />}
                     </span>
                     <span className="block text-sm text-ink-soft truncate">
-                      {t.category?.name}, {PAYMENT_METHODS.find((m) => m.value === t.paymentMethod)?.label.toLowerCase()}
+                      {t.installmentGroup && `Cuota ${t.installmentNumber} de ${t.installmentTotal}, `}{t.installmentGroup ? t.category?.name.toLowerCase() : t.category?.name}, {PAYMENT_METHODS.find((m) => m.value === t.paymentMethod)?.label.toLowerCase()}
                     </span>
                   </span>
                   <span className="num font-semibold">{t.type === 'income' ? '+' : ''}{fmt(t.amount)}</span>

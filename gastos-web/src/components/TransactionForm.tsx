@@ -3,7 +3,7 @@ import { Trash2 } from 'lucide-react'
 import { transactionsAPI, categoriesAPI, budgetsAPI, Category, Budget, Transaction, EXTRA_CATEGORY_ID } from '../lib/api'
 import { usePeriodStore } from '../store/periodStore'
 import { useUiStore, FormKind } from '../store/uiStore'
-import { dayOf, errorText, periodForDate, toDigits, today } from '../lib/format'
+import { dayOf, errorText, fmt, periodForDate, toDigits, today } from '../lib/format'
 import { MoneyInput, Sheet, Swatch, TypeToggle } from './ui'
 
 export const PAYMENT_METHODS = [
@@ -37,11 +37,14 @@ export default function TransactionForm({ editing }: { editing: Transaction | nu
     paymentMethod: editing?.paymentMethod ?? localStorage.getItem(LAST_METHOD) ?? 'credit_card',
     notes: editing?.notes ?? '',
     isFixed: editing?.isFixed ?? false,
+    installments: 1,
     flightOrigin: editing?.flightOrigin ?? '',
     flightDestination: editing?.flightDestination ?? '',
     flightDate: editing?.flightDate ? dayOf(editing.flightDate) : '',
     flightReturnDate: editing?.flightReturnDate ? dayOf(editing.flightReturnDate) : '',
   })
+  const canSplit = !editing && form.kind !== 'income' && form.paymentMethod === 'credit_card'
+  const parts = canSplit ? form.installments : 1
   const isFlight = form.kind === 'flight'
   const type = form.kind === 'income' ? 'income' : 'expense'
   const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }))
@@ -88,7 +91,7 @@ export default function TransactionForm({ editing }: { editing: Transaction | nu
         category = known.find(isFlightCategory)
           ?? (await categoriesAPI.create({ name: FLIGHT_CATEGORY, type: 'expense', color: '#0ea5e9' })).data.data as Category
       }
-      const { kind, flightOrigin, flightDestination, flightDate, flightReturnDate, ...rest } = form
+      const { kind, flightOrigin, flightDestination, flightDate, flightReturnDate, installments, ...rest } = form
       const route = `${flightOrigin.trim()} a ${flightDestination.trim()}`
       // Si la descripción era la ruta anterior, se actualiza junto con ella.
       const oldRoute = editing?.flightDate ? `${editing.flightOrigin} a ${editing.flightDestination}` : null
@@ -96,7 +99,8 @@ export default function TransactionForm({ editing }: { editing: Transaction | nu
       const payload = {
         ...rest, type, amount: Number(form.amount), categoryId: category!.id,
         description: isFlight ? (typed && typed !== oldRoute ? typed : route) : typed || category!.name,
-        isFixed: isFlight ? false : form.isFixed,
+        isFixed: isFlight || parts > 1 ? false : form.isFixed,
+        ...(parts > 1 && { installments: parts }),
         ...(isFlight
           ? { flightOrigin: flightOrigin.trim(), flightDestination: flightDestination.trim(), flightDate, flightReturnDate: flightReturnDate || null }
           : { flightDate: null }),
@@ -104,9 +108,9 @@ export default function TransactionForm({ editing }: { editing: Transaction | nu
       if (editing) await transactionsAPI.update(editing.id, payload)
       else await transactionsAPI.create(payload)
       localStorage.setItem(LAST_METHOD, form.paymentMethod)
-      const saved = { expense: 'Gasto guardado', flight: 'Pasaje guardado', income: 'Ingreso guardado' }[form.kind]
+      const saved = parts > 1 ? 'Compra en cuotas guardada' : { expense: 'Gasto guardado', flight: 'Pasaje guardado', income: 'Ingreso guardado' }[form.kind]
       const period = periods.find((p) => p.id === form.periodId)
-      notify(period && period.id !== selectedPeriodId ? `${saved} en ${period.name}` : saved)
+      notify(parts === 1 && period && period.id !== selectedPeriodId ? `${saved} en ${period.name}` : saved)
       bump()
       closeForm()
     } catch (err) {
@@ -135,7 +139,7 @@ export default function TransactionForm({ editing }: { editing: Transaction | nu
         <TypeToggle options={['expense', 'flight', 'income'] as const} value={form.kind} onChange={(kind) => kind !== form.kind && set({ kind, categoryId: '' })} />
 
         <div>
-          <label className="label" htmlFor="tx-amount">Monto</label>
+          <label className="label" htmlFor="tx-amount">{parts > 1 ? 'Monto total de la compra' : 'Monto'}</label>
           <MoneyInput id="tx-amount" big autoFocus={!editing} value={form.amount} onChange={(amount) => set({ amount })} />
         </div>
 
@@ -210,7 +214,23 @@ export default function TransactionForm({ editing }: { editing: Transaction | nu
           </div>
         </div>
 
-        <div>
+        {canSplit && (
+          <div>
+            <label className="label" htmlFor="tx-parts">Cuotas</label>
+            <select id="tx-parts" className="input" value={form.installments} onChange={(e) => set({ installments: Number(e.target.value) })}>
+              <option value={1}>Sin cuotas</option>
+              {Array.from({ length: 47 }, (_, i) => i + 2).map((n) => <option key={n} value={n}>{n} cuotas</option>)}
+            </select>
+            {parts > 1 && (
+              <p className="text-sm text-ink-soft mt-1">
+                {Number(form.amount) >= parts && <><strong className="num text-ink">{fmt(Math.floor(Number(form.amount) / parts))}</strong> por cuota. </>}
+                Cada una se descuenta en su período, desde el de la compra. Si tiene interés, ingresa el total que terminarás pagando.
+              </p>
+            )}
+          </div>
+        )}
+
+        {parts === 1 && <div>
           <label className="label" htmlFor="tx-period">Se cuenta en el período</label>
           <select id="tx-period" className="input" value={form.periodId} onChange={(e) => set({ periodId: e.target.value })} required>
             {!form.periodId && <option value="">Elige un período</option>}
@@ -218,9 +238,9 @@ export default function TransactionForm({ editing }: { editing: Transaction | nu
           </select>
           {isFlight && dateMatch && <p className="text-sm text-ink-soft mt-1">El pasaje se descuenta cuando lo compras, no cuando vuelas.</p>}
           {!dateMatch && <p className="text-sm text-over mt-1">Ningún período incluye esta fecha. Revisa que sea el correcto o crea uno nuevo.</p>}
-        </div>
+        </div>}
 
-        {!isFlight && <label className="flex items-center gap-3 min-h-[44px] cursor-pointer">
+        {!isFlight && parts === 1 && <label className="flex items-center gap-3 min-h-[44px] cursor-pointer">
           <input type="checkbox" className="w-5 h-5 accent-petrol" checked={form.isFixed} onChange={(e) => set({ isFixed: e.target.checked })} />
           <span>Se repite todos los períodos (fijo)</span>
         </label>}

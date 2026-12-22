@@ -10,6 +10,7 @@ import Periods from './pages/Periods'
 import AppLayout from './components/layout/AppLayout'
 import Flights from './pages/Flights'
 import Telegram from './pages/Telegram'
+import Installments from './pages/Installments'
 import More from './pages/More'
 import BudgetTemplates from './pages/BudgetTemplates'
 
@@ -37,6 +38,7 @@ export default function App() {
           <Route path="periods" element={<Periods />} />
           <Route path="flights" element={<Flights />} />
           <Route path="telegram" element={<Telegram />} />
+          <Route path="installments" element={<Installments />} />
           <Route path="more" element={<More />} />
           <Route path="categories" element={<Categories />} />
         </Route>

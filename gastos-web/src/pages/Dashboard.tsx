@@ -159,7 +159,7 @@ function FlightsCard({ flights, periodId, start, end }: { flights: Transaction[]
       </div>
       <dl className="divide-y divide-line">
         <div className="flex justify-between gap-3 py-2.5"><dt className="text-ink-soft">Comprados en este período</dt><dd className="num font-semibold">{fmt(sum(bought))}</dd></div>
-        <div className="flex justify-between gap-3 py-2.5"><dt className="text-ink-soft">Vuelos de este período que ya habías pagado</dt><dd className="num font-semibold">{fmt(sum(prepaid))}</dd></div>
+        <div className="flex justify-between gap-3 py-2.5"><dt className="text-ink-soft">Vuelos de este período comprados antes</dt><dd className="num font-semibold">{fmt(sum(prepaid))}</dd></div>
       </dl>
     </section>
   )

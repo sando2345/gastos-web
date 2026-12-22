@@ -1,10 +1,11 @@
 import { useEffect } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { Home, ArrowLeftRight, Target, Tags, Calendar, ClipboardList, LogOut, Menu, Plane, Plus, Send } from 'lucide-react'
+import { Home, ArrowLeftRight, Target, Tags, Calendar, ClipboardList, CreditCard, LogOut, Menu, Plane, Plus, Send } from 'lucide-react'
 import { useAuthStore } from '../../store/authStore'
 import { usePeriodStore } from '../../store/periodStore'
 import { useUiStore } from '../../store/uiStore'
 import PeriodPicker from '../PeriodPicker'
+import PurchaseForm from '../PurchaseForm'
 import TransactionForm from '../TransactionForm'
 import { Toast } from '../ui'
 
@@ -14,6 +15,7 @@ export const mainNav = [
   { to: '/budgets', icon: Target, label: 'Presupuestos' },
 ]
 export const setupNav = [
+  { to: '/installments', icon: CreditCard, label: 'Cuotas' },
   { to: '/flights', icon: Plane, label: 'Pasajes' },
   { to: '/periods', icon: Calendar, label: 'Períodos' },
   { to: '/budget-templates', icon: ClipboardList, label: 'Presupuestos base' },
@@ -93,7 +95,7 @@ export default function AppLayout() {
         <Tab to="/more" icon={Menu} label="Más" active={setupNav.some((n) => n.to === pathname)} />
       </nav>
 
-      {formOpen && <TransactionForm key={editing?.id ?? 'new'} editing={editing} />}
+      {formOpen && (editing?.installmentGroup ? <PurchaseForm key={editing.id} purchase={editing} /> : <TransactionForm key={editing?.id ?? 'new'} editing={editing} />)}
       <Toast />
     </div>
   )

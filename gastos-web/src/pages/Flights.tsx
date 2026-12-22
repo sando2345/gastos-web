@@ -28,7 +28,7 @@ function List() {
 
   const next = data.filter((t) => lastDay(t) >= today())
   const past = data.filter((t) => lastDay(t) < today()).reverse()
-  if (!data.length) return <Notice title="No tienes pasajes registrados" text="Agrega los que ya compraste para enero, febrero o cuando sea. Aquí verás tus vuelos por mes y cuánto llevas pagado." />
+  if (!data.length) return <Notice title="No tienes pasajes registrados" text="Agrega los que ya compraste para enero, febrero o cuando sea. Aquí verás tus vuelos por mes y cuánto has gastado en ellos." />
 
   // Cada compra aparece completa en el mes de la ida.
   const months = new Map<string, Transaction[]>()
@@ -37,7 +37,7 @@ function List() {
   return (
     <>
       <section className="panel p-5 mb-6">
-        <p className="text-ink-soft">Ya pagado en próximos vuelos</p>
+        <p className="text-ink-soft">Comprado en próximos vuelos</p>
         <p className="num text-3xl font-bold">{fmt(sum(next))}</p>
       </section>
       {next.length === 0 && <p className="text-ink-soft mb-6">No tienes vuelos pendientes.</p>}
@@ -70,7 +70,7 @@ function Rows({ list }: { list: Transaction[] }) {
             <span className="flex-1 min-w-0">
               <span className="block font-medium">{t.flightOrigin} a {t.flightDestination}</span>
               <span className="block text-sm">Vuelas el {fmtShort(t.flightDate!)}{t.flightReturnDate && `, vuelves el ${fmtShort(t.flightReturnDate)}`}</span>
-              <span className="block text-sm text-ink-soft">Comprado el {fmtFull(t.date)}</span>
+              <span className="block text-sm text-ink-soft">Comprado el {fmtFull(t.date)}{t.installmentTotal && ` en ${t.installmentTotal} cuotas`}</span>
             </span>
             <span className="num font-semibold">{fmt(t.amount)}</span>
           </button>
